@@ -99,4 +99,4 @@ def test_every_route_requires_login(
             response = anonymous_client.request(method, url, json={})
             assert response.status_code == 401, f"{method.upper()} {path} is open"
             checked += 1
-    assert checked >= 10
+    assert checked >= 14

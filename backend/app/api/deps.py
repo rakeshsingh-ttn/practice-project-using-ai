@@ -1,19 +1,26 @@
 """FastAPI dependency providers."""
 
 from collections.abc import Generator
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.assistant.knowledge import KnowledgeBase
+from app.assistant.llm import GeminiModel, LanguageModel, MissingModel
+from app.assistant.ticket_tools import TicketTools
+from app.core.config import get_settings
 from app.core.exceptions import UnauthorizedError
 from app.db.session import get_session
 from app.models.user import User
 from app.repositories.comment_repository import CommentRepository
+from app.repositories.conversation_repository import ConversationRepository
 from app.repositories.ticket_repository import TicketRepository
 from app.repositories.user_repository import UserRepository
 from app.services.access_policy import Actor
+from app.services.assistant_service import AssistantService
 from app.services.auth_service import AuthService
 from app.services.comment_service import CommentService
 from app.services.ticket_service import TicketService
@@ -117,3 +124,47 @@ def get_comment_service(
 
 
 CommentSvc = Annotated[CommentService, Depends(get_comment_service)]
+
+
+@lru_cache
+def get_language_model() -> LanguageModel:
+    """Provide the language model, shared by all requests."""
+    settings = get_settings()
+    key = settings.gemini_api_key.get_secret_value()
+    return GeminiModel(key, settings.gemini_model) if key else MissingModel()
+
+
+@lru_cache
+def get_knowledge_base() -> KnowledgeBase:
+    """Provide the knowledge base. One instance, because it keeps its index open."""
+    settings = get_settings()
+    return KnowledgeBase(settings.knowledge_base_dir, settings.knowledge_index_dir)
+
+
+def get_ticket_tools(
+    _user: CurrentUser,
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)],
+) -> TicketTools:
+    """Provide the MCP client with the user's own token, so their rights apply."""
+    return TicketTools(get_settings().mcp_server_url, credentials.credentials)
+
+
+def get_assistant_service(
+    db: DbSession,
+    actor: CurrentActor,
+    model: Annotated[LanguageModel, Depends(get_language_model)],
+    knowledge: Annotated[KnowledgeBase, Depends(get_knowledge_base)],
+    tickets: Annotated[TicketTools, Depends(get_ticket_tools)],
+) -> AssistantService:
+    """Provide a request-scoped AssistantService."""
+    return AssistantService(
+        ConversationRepository(db),
+        db,
+        actor,
+        model=model,
+        knowledge=knowledge,
+        tickets=tickets,
+    )
+
+
+AssistantSvc = Annotated[AssistantService, Depends(get_assistant_service)]

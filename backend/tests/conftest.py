@@ -16,12 +16,14 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.deps import get_db
+from app.api.deps import get_db, get_knowledge_base, get_language_model
+from app.assistant.knowledge import KnowledgeBase
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.main import create_app
 from app.mcp_server.server import create_server
 from app.models.user import User
+from tests.fakes import ScriptedModel, embed_words
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
@@ -165,6 +167,38 @@ def mcp_url(migrated_engine: Engine) -> Generator[str]:
     yield f"http://127.0.0.1:{port}/mcp"
     server.should_exit = True
     thread.join(timeout=5)
+
+
+@pytest.fixture(scope="session")
+def knowledge_base(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeBase:
+    """Index the supplied documents once, with a simple embedder."""
+    return KnowledgeBase(
+        BACKEND_ROOT.parent / "data" / "support_assistant_rag_knowledge_base",
+        tmp_path_factory.mktemp("index"),
+        embed=embed_words,
+    )
+
+
+@pytest.fixture
+def model() -> ScriptedModel:
+    """Provide a language model whose replies are written in the test."""
+    return ScriptedModel()
+
+
+@pytest.fixture
+def assistant_app(
+    api_app: FastAPI,
+    mcp_url: str,
+    knowledge_base: KnowledgeBase,
+    model: ScriptedModel,
+    monkeypatch: pytest.MonkeyPatch,
+) -> FastAPI:
+    """Provide the application with a real MCP server and a scripted model."""
+    monkeypatch.setenv("MCP_SERVER_URL", mcp_url)
+    get_settings.cache_clear()
+    api_app.dependency_overrides[get_language_model] = lambda: model
+    api_app.dependency_overrides[get_knowledge_base] = lambda: knowledge_base
+    return api_app
 
 
 def auth_headers(user_id: int) -> dict[str, str]:
