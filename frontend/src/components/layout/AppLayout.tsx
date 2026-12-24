@@ -14,6 +14,7 @@ import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
 import ListAltOutlinedIcon from "@mui/icons-material/ListAltOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
+import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
 import { Link as RouterLink, Outlet, useLocation } from "react-router-dom";
 
 import { getErrorMessage } from "../../api/errors";
@@ -45,6 +46,12 @@ const NAV_ITEMS = [
     to: "/tickets/new",
     icon: <AddIcon />,
     match: (pathname: string) => pathname === "/tickets/new",
+  },
+  {
+    label: "Assistant",
+    to: "/assistant",
+    icon: <SupportAgentOutlinedIcon />,
+    match: (pathname: string) => pathname.startsWith("/assistant"),
   },
 ] as const;
 
@@ -173,6 +180,8 @@ export function AppLayout() {
         component="main"
         sx={{
           flexGrow: 1,
+          // Long content scrolls or wraps inside instead of widening the page.
+          minWidth: 0,
           width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
           px: { xs: 2, md: 3 },
           py: 3,

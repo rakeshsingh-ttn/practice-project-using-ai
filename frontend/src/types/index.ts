@@ -115,3 +115,74 @@ export interface TicketStats {
   created_by_month: MonthCount[];
   status_by_month: MonthStatusCount[];
 }
+
+export interface Conversation {
+  id: number;
+  title: string;
+  updated_at: string;
+}
+
+export interface AssistantSource {
+  number: number;
+  document: string;
+  heading: string;
+  text: string;
+}
+
+export interface AssistantTraceEntry {
+  kind: string;
+  text: string;
+}
+
+export type AssistantActionStatus =
+  "pending" | "running" | "done" | "cancelled" | "refused" | "unknown";
+
+/** A change that the assistant proposes. It runs only after a confirmation. */
+export interface AssistantAction {
+  id: number;
+  tool: string;
+  status: AssistantActionStatus;
+  confirm_label: string;
+  fields: { label: string; value: string }[];
+  similar_tickets: { id: number; title: string; status: string }[];
+}
+
+export interface AssistantMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  created_at: string;
+  sources: AssistantSource[];
+  trace: AssistantTraceEntry[];
+  action: AssistantAction | null;
+}
+
+export interface ConversationDetail extends Conversation {
+  messages: AssistantMessage[];
+}
+
+export interface MessagePayload {
+  text: string;
+  conversation_id?: number;
+}
+
+export interface DecisionPayload {
+  decision: "confirm" | "cancel" | "add_to_existing";
+  ticket_id?: number;
+}
+
+export interface AssistantAnswer {
+  conversation_id: number;
+  message: AssistantMessage;
+}
+
+export interface ComponentStatus {
+  ok: boolean;
+  detail: string;
+}
+
+export interface AssistantStatus {
+  model: ComponentStatus;
+  knowledge_base: ComponentStatus;
+  ticket_tools: ComponentStatus;
+}
