@@ -17,6 +17,17 @@ export interface User {
   role: string;
 }
 
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  user: User;
+}
+
 export interface Comment {
   id: number;
   ticket_id: number;

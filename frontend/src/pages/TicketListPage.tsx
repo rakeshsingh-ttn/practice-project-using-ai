@@ -32,6 +32,7 @@ import {
   createdAfterFromPreset,
   type DateRangePreset,
 } from "../utils/constants";
+import { isStaff } from "../utils/permissions";
 
 function parseDateRange(value: string | null): DateRangePreset {
   if (DATE_RANGE_OPTIONS.some((option) => option.value === value)) {
@@ -208,7 +209,7 @@ export function TicketListPage() {
 
       <SearchFilters
         value={filters}
-        users={usersQuery.data ?? []}
+        users={(usersQuery.data ?? []).filter(isStaff)}
         onChange={handleFiltersChange}
       />
 

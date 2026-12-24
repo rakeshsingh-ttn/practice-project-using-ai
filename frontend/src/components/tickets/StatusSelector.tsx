@@ -12,6 +12,8 @@ import { getAllowedNextStatuses } from "../../utils/statusTransitions";
 
 interface StatusSelectorProps {
   currentStatus: TicketStatus;
+  /** Statuses to offer. Defaults to every transition the workflow allows. */
+  options?: TicketStatus[];
   onChange: (status: TicketStatus) => void;
   isUpdating?: boolean;
   errorMessage?: string | null;
@@ -19,11 +21,11 @@ interface StatusSelectorProps {
 
 export function StatusSelector({
   currentStatus,
+  options = getAllowedNextStatuses(currentStatus),
   onChange,
   isUpdating = false,
   errorMessage,
 }: StatusSelectorProps) {
-  const options = getAllowedNextStatuses(currentStatus);
   const isTerminal = options.length === 0;
 
   const handleChange = (event: SelectChangeEvent) => {

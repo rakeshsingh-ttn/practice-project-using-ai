@@ -20,6 +20,7 @@ import type { ParsedVoiceTicket } from "../../utils/parseVoiceTicket";
 import { VoiceTicketFillButton } from "../common/VoiceTicketFillButton";
 
 interface TicketFormProps {
+  /** People a ticket can be assigned to. */
   users: User[];
   defaultValues?: Partial<TicketFormValues>;
   submitLabel: string;
@@ -29,6 +30,9 @@ interface TicketFormProps {
   isSubmitting?: boolean;
   /** Show the single voice-fill control (default true). */
   enableVoiceTyping?: boolean;
+  /** Hide fields that the API does not let this user set. */
+  showPriority?: boolean;
+  showAssignee?: boolean;
 }
 
 const emptyDefaults: TicketFormValues = {
@@ -47,6 +51,8 @@ export function TicketForm({
   apiError,
   isSubmitting = false,
   enableVoiceTyping = true,
+  showPriority = true,
+  showAssignee = true,
 }: TicketFormProps) {
   const {
     register,
@@ -113,12 +119,12 @@ export function TicketForm({
               justifyContent="space-between"
             >
               <Typography variant="body2" color="text.secondary">
-                Speak the issue, say the priority (low / medium / high), and name an
-                assignee. We generate the title and fill the form — review before
-                creating.
+                Speak the issue, say the priority (low / medium / high)
+                {showAssignee ? ", and name an assignee" : ""}. We generate the title
+                and fill the form — review before creating.
               </Typography>
               <VoiceTicketFillButton
-                users={users}
+                users={showAssignee ? users : []}
                 disabled={isSubmitting}
                 onParsed={applyParsedVoice}
                 onListeningChange={setIsListening}
@@ -129,7 +135,7 @@ export function TicketForm({
             {isListening ? (
               <Alert severity="info">
                 Listening… example: &ldquo;Cannot reset password on billing. Priority
-                high. Assign to Alice.&rdquo;
+                high.{showAssignee ? " Assign to Alice." : ""}&rdquo;
                 {interim ? (
                   <Typography component="span" display="block" sx={{ mt: 1 }}>
                     Hearing: {interim}
@@ -169,51 +175,55 @@ export function TicketForm({
           minRows={4}
         />
 
-        <Controller
-          name="priority"
-          control={control}
-          render={({ field }) => (
-            <FormControl fullWidth error={Boolean(errors.priority)} required>
-              <InputLabel id="ticket-priority-label">Priority</InputLabel>
-              <Select labelId="ticket-priority-label" label="Priority" {...field}>
-                {PRIORITIES.map((priority) => (
-                  <MenuItem key={priority} value={priority}>
-                    {priority}
-                  </MenuItem>
-                ))}
-              </Select>
-              {errors.priority ? (
-                <FormHelperText>{errors.priority.message}</FormHelperText>
-              ) : null}
-            </FormControl>
-          )}
-        />
+        {showPriority ? (
+          <Controller
+            name="priority"
+            control={control}
+            render={({ field }) => (
+              <FormControl fullWidth error={Boolean(errors.priority)} required>
+                <InputLabel id="ticket-priority-label">Priority</InputLabel>
+                <Select labelId="ticket-priority-label" label="Priority" {...field}>
+                  {PRIORITIES.map((priority) => (
+                    <MenuItem key={priority} value={priority}>
+                      {priority}
+                    </MenuItem>
+                  ))}
+                </Select>
+                {errors.priority ? (
+                  <FormHelperText>{errors.priority.message}</FormHelperText>
+                ) : null}
+              </FormControl>
+            )}
+          />
+        ) : null}
 
-        <Controller
-          name="assigned_to"
-          control={control}
-          render={({ field }) => (
-            <FormControl fullWidth>
-              <InputLabel id="ticket-assignee-label">Assignee</InputLabel>
-              <Select
-                labelId="ticket-assignee-label"
-                label="Assignee"
-                value={field.value == null ? "" : String(field.value)}
-                onChange={(event) => {
-                  const raw = String(event.target.value);
-                  field.onChange(raw === "" ? null : Number(raw));
-                }}
-              >
-                <MenuItem value="">Unassigned</MenuItem>
-                {users.map((user) => (
-                  <MenuItem key={user.id} value={String(user.id)}>
-                    {user.name}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          )}
-        />
+        {showAssignee ? (
+          <Controller
+            name="assigned_to"
+            control={control}
+            render={({ field }) => (
+              <FormControl fullWidth>
+                <InputLabel id="ticket-assignee-label">Assignee</InputLabel>
+                <Select
+                  labelId="ticket-assignee-label"
+                  label="Assignee"
+                  value={field.value == null ? "" : String(field.value)}
+                  onChange={(event) => {
+                    const raw = String(event.target.value);
+                    field.onChange(raw === "" ? null : Number(raw));
+                  }}
+                >
+                  <MenuItem value="">Unassigned</MenuItem>
+                  {users.map((user) => (
+                    <MenuItem key={user.id} value={String(user.id)}>
+                      {user.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+          />
+        ) : null}
 
         <Stack direction="row" spacing={1.5} justifyContent="flex-end">
           <Button type="button" onClick={onCancel} disabled={isSubmitting}>

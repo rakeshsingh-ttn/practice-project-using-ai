@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { LoadingState } from "../components/common/LoadingState";
 import { PageHeader } from "../components/common/PageHeader";
@@ -11,8 +12,11 @@ import { useTicket } from "../hooks/useTicket";
 import { useUpdateTicket } from "../hooks/useUpdateTicket";
 import { useUsers } from "../hooks/useUsers";
 import type { TicketFormValues } from "../schemas/ticketForm";
+import { isStaff } from "../utils/permissions";
 
 export function EditTicketPage() {
+  const { user } = useAuth();
+  const canTriage = isStaff(user);
   const { id } = useParams();
   const navigate = useNavigate();
   const ticketId = Number.parseInt(id ?? "", 10);
@@ -48,8 +52,11 @@ export function EditTicketPage() {
       await updateMutation.mutateAsync({
         title: values.title,
         description: values.description,
-        priority: values.priority,
-        assigned_to: values.assigned_to ?? null,
+        // The API rejects these two fields from customers, even when unchanged.
+        ...(canTriage && {
+          priority: values.priority,
+          assigned_to: values.assigned_to ?? null,
+        }),
       });
       navigate(`/tickets/${ticketId}`);
     } catch (error) {
@@ -65,7 +72,9 @@ export function EditTicketPage() {
       />
       <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
         <TicketForm
-          users={usersQuery.data ?? []}
+          users={(usersQuery.data ?? []).filter(isStaff)}
+          showPriority={canTriage}
+          showAssignee={canTriage}
           defaultValues={{
             title: ticket.title,
             description: ticket.description,

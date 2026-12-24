@@ -26,4 +26,21 @@ describe("StatusSelector", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Change status to")).not.toBeInTheDocument();
   });
+
+  it("test_status_selector_offers_only_the_options_it_is_given", async () => {
+    const user = userEvent.setup();
+    render(
+      <StatusSelector
+        currentStatus="Open"
+        options={["Cancelled"]}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByLabelText("Change status to"));
+    expect(screen.getByRole("option", { name: "Cancelled" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "In Progress" }),
+    ).not.toBeInTheDocument();
+  });
 });

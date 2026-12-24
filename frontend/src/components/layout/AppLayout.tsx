@@ -13,12 +13,12 @@ import AddIcon from "@mui/icons-material/Add";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
 import ListAltOutlinedIcon from "@mui/icons-material/ListAltOutlined";
+import LogoutIcon from "@mui/icons-material/Logout";
 import { Link as RouterLink, Outlet, useLocation } from "react-router-dom";
 
-import { DEFAULT_USER_ID } from "../../api/client";
 import { getErrorMessage } from "../../api/errors";
+import { useAuth } from "../../auth/AuthContext";
 import { useExportTickets } from "../../hooks/useExportTickets";
-import { useUsers } from "../../hooks/useUsers";
 import { ErrorAlert } from "../common/ErrorAlert";
 
 const DRAWER_WIDTH = 220;
@@ -50,13 +50,8 @@ const NAV_ITEMS = [
 
 export function AppLayout() {
   const location = useLocation();
-  const { data: users = [] } = useUsers();
+  const { user, logout } = useAuth();
   const exportMutation = useExportTickets();
-
-  const activeUser = users.find((user) => user.id === DEFAULT_USER_ID);
-  const activeUserLabel = activeUser
-    ? `${activeUser.name} (demo)`
-    : `User #${DEFAULT_USER_ID} (demo)`;
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
@@ -87,7 +82,7 @@ export function AppLayout() {
               display: { xs: "none", md: "block" },
             }}
           >
-            Logged in as: {activeUserLabel}
+            Logged in as: {user?.name}
           </Typography>
           <Button
             color="inherit"
@@ -96,6 +91,9 @@ export function AppLayout() {
             disabled={exportMutation.isPending}
           >
             {exportMutation.isPending ? "Exporting…" : "Export My Tickets"}
+          </Button>
+          <Button color="inherit" startIcon={<LogoutIcon />} onClick={logout}>
+            Log out
           </Button>
         </Toolbar>
       </AppBar>

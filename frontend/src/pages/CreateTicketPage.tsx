@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert } from "../components/common/ErrorAlert";
 import { LoadingState } from "../components/common/LoadingState";
 import { PageHeader } from "../components/common/PageHeader";
@@ -10,8 +11,10 @@ import { TicketForm } from "../components/tickets/TicketForm";
 import { useCreateTicket } from "../hooks/useCreateTicket";
 import { useUsers } from "../hooks/useUsers";
 import type { TicketFormValues } from "../schemas/ticketForm";
+import { isStaff } from "../utils/permissions";
 
 export function CreateTicketPage() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const usersQuery = useUsers();
   const createMutation = useCreateTicket();
@@ -48,7 +51,8 @@ export function CreateTicketPage() {
       ) : (
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
           <TicketForm
-            users={usersQuery.data ?? []}
+            users={(usersQuery.data ?? []).filter(isStaff)}
+            showAssignee={isStaff(user)}
             submitLabel="Create Ticket"
             onSubmit={handleSubmit}
             onCancel={() => navigate("/tickets")}

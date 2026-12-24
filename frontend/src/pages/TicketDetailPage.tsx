@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../auth/AuthContext";
 import { CommentForm } from "../components/comments/CommentForm";
 import { CommentList } from "../components/comments/CommentList";
 import { ErrorAlert } from "../components/common/ErrorAlert";
@@ -23,8 +24,10 @@ import { useUsers } from "../hooks/useUsers";
 import type { CommentFormValues } from "../schemas/ticketForm";
 import type { TicketStatus } from "../types";
 import { formatDate } from "../utils/formatDate";
+import { getSelectableStatuses } from "../utils/permissions";
 
 export function TicketDetailPage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const ticketId = Number.parseInt(id ?? "", 10);
@@ -165,6 +168,7 @@ export function TicketDetailPage() {
           <Paper variant="outlined" sx={{ p: 3 }}>
             <StatusSelector
               currentStatus={ticket.status}
+              options={getSelectableStatuses(ticket.status, user)}
               onChange={(status) => {
                 void handleStatusChange(status);
               }}

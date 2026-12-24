@@ -102,4 +102,22 @@ describe("TicketForm", () => {
       screen.getByRole("button", { name: /voice fill unavailable/i }),
     ).toBeInTheDocument();
   });
+
+  it("test_ticket_form_hides_fields_the_user_may_not_set", () => {
+    render(
+      <TicketForm
+        users={users}
+        submitLabel="Save Changes"
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        showPriority={false}
+        showAssignee={false}
+      />,
+    );
+
+    expect(titleField()).toBeInTheDocument();
+    expect(screen.queryByLabelText(/priority/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/assignee/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/name an assignee/i)).not.toBeInTheDocument();
+  });
 });
