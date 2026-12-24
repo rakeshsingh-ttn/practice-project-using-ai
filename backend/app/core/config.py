@@ -41,6 +41,9 @@ class Settings(BaseSettings):
         gt=0,
         alias="JWT_EXPIRE_MINUTES",
     )
+    # Without a key the application works, but the assistant cannot answer.
+    gemini_api_key: SecretStr = Field(default=SecretStr(""), alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
 
     @field_validator("cors_origins", mode="before")
     @classmethod
