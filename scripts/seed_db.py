@@ -3,7 +3,8 @@
 
 Seeds demo users (staff and customers) and ~1000 synthetic tickets spanning the
 past ~5 years so dashboards and filters have realistic volume (see AC-051), plus
-a few hand-written customer tickets for the AI assistant demo.
+a few hand-written customer tickets and one earlier conversation for the AI
+assistant demo.
 
 Run from repository root after migrations:
 
@@ -13,7 +14,8 @@ Run from repository root after migrations:
 Idempotent by default: users upsert by email; tickets are only inserted when the
 tickets table is empty.
 
-Force a full ticket reseed (deletes comments + tickets, then inserts synthetic data):
+Force a full ticket reseed (deletes assistant conversations, comments and tickets,
+then inserts synthetic data):
 
     cd backend && uv run python ../scripts/seed_db.py --force
 """
@@ -31,6 +33,7 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models.comment import Comment
+from app.models.conversation import AssistantAction, Conversation, Message
 from app.models.ticket import Ticket
 from app.models.user import User
 
@@ -244,6 +247,10 @@ def seed_users(session: Session) -> int:
 
 def clear_tickets(session: Session) -> None:
     """Remove all tickets and what refers to them (users are preserved)."""
+    # New tickets get the old ids, so old conversations would mean the wrong ones.
+    session.execute(delete(Message))
+    session.execute(delete(AssistantAction))
+    session.execute(delete(Conversation))
     session.execute(delete(Comment))
     session.execute(delete(Ticket))
     session.flush()
@@ -365,8 +372,47 @@ def seed_tickets(session: Session, *, force: bool = False) -> int:
         _add_demo_ticket(session, demo, ids_by_email, now)
         session.flush()
         inserted += 1
+    _add_demo_conversation(session, now)
 
     return inserted
+
+
+def _add_demo_conversation(session: Session, now: datetime) -> None:
+    """Scenario 6: Dave asked about the refund yesterday, in another conversation."""
+    ticket = session.scalars(
+        select(Ticket).where(Ticket.title == DEMO_TICKETS[0].title)
+    ).one()
+    yesterday = now - timedelta(days=1)
+    question = "I cancelled my annual plan but my refund has not arrived."
+    conversation = Conversation(
+        user_id=ticket.created_by,
+        title=question,
+        created_at=yesterday,
+        updated_at=yesterday,
+    )
+    session.add(conversation)
+    session.flush()
+    session.add_all(
+        [
+            Message(
+                conversation_id=conversation.id,
+                role="user",
+                text=question,
+                details={},
+                created_at=yesterday,
+            ),
+            Message(
+                conversation_id=conversation.id,
+                role="assistant",
+                text=(
+                    f"Your ticket #{ticket.id} “{ticket.title}” covers this, and "
+                    "support is looking into it. Ask me any time for an update."
+                ),
+                details={"tickets": {str(ticket.id): ticket.title}},
+                created_at=yesterday,
+            ),
+        ]
+    )
 
 
 def main() -> None:
@@ -375,7 +421,7 @@ def main() -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Delete existing tickets/comments and reseed ~1000 synthetic tickets",
+        help="Delete tickets, comments and conversations, then reseed ~1000 tickets",
     )
     args = parser.parse_args()
 
