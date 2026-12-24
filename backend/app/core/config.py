@@ -1,6 +1,7 @@
 """Application settings loaded from environment variables."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -8,6 +9,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Lets the app run straight after cloning. Refused when APP_ENV=production.
 DEV_JWT_SECRET = "local-development-only-secret-do-not-deploy"
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -44,6 +47,14 @@ class Settings(BaseSettings):
     # Without a key the application works, but the assistant cannot answer.
     gemini_api_key: SecretStr = Field(default=SecretStr(""), alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
+    knowledge_base_dir: Path = Field(
+        default=BACKEND_ROOT.parent / "data" / "support_assistant_rag_knowledge_base",
+        alias="KNOWLEDGE_BASE_DIR",
+    )
+    knowledge_index_dir: Path = Field(
+        default=BACKEND_ROOT / "data" / "chroma",
+        alias="KNOWLEDGE_INDEX_DIR",
+    )
 
     @field_validator("cors_origins", mode="before")
     @classmethod

@@ -143,6 +143,8 @@ artifacts/prompt-history/*.zip
 
 # Local database data (use migrations + seed instead)
 backend/data/*.db
+# Search index, rebuilt from data/support_assistant_rag_knowledge_base
+backend/data/chroma/
 
 # Local toolchain installs
 .tools/
