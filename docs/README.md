@@ -12,6 +12,8 @@ This folder contains planning, architecture, and lifecycle artifacts **before an
 |----------|---------|---------------------|
 | [requirements-analysis.md](./requirements-analysis.md) | Business needs, scope, assumptions | Phase 1; update if scope changes |
 | [acceptance-criteria.md](./acceptance-criteria.md) | Testable success conditions | Phase 1; verify before submission |
+| [ai-assistant.md](./ai-assistant.md) | AI assistant: how it works and why, safety, measurements, limits | Update when the assistant changes |
+| [ai-assistant-demo.md](./ai-assistant-demo.md) | AI assistant: 12 demo scenarios, likely questions, troubleshooting | Before a demo |
 | [business-rules.md](./business-rules.md) | Consolidated domain rules + where enforced | Reference; update on rule changes |
 | [implementation-plan.md](./implementation-plan.md) | Phase-wise roadmap and prompts | Phase 0–10; track progress |
 | [design-notes.md](./design-notes.md) | Design decisions and trade-offs | Phase 2+ |

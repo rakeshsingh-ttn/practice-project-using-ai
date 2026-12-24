@@ -20,6 +20,9 @@ Monorepo containing a React SPA and FastAPI REST API backed by SQLite.
 └─────────────────────────────────────────────────────────────┘
 ```
 
+The AI assistant adds a second process, the MCP server. It uses the same services and
+access rules as the REST API. See [ai-assistant.md](./ai-assistant.md).
+
 ## 2. Layer Responsibilities
 
 ### API Layer (`backend/app/api/`)
@@ -70,7 +73,7 @@ src/
 | Logging | stdlib `logging` | `console` in dev only |
 | Errors | Exception handlers | Axios interceptor + toast |
 | CORS | FastAPI middleware | N/A |
-| Auth (stretch) | JWT middleware | Protected routes |
+| Auth | JWT, checked by a dependency of every service | Protected routes |
 
 ## 5. Dependency Injection (Backend)
 
@@ -106,6 +109,7 @@ Enforced exclusively in `TicketService.transition_status(ticket_id, new_status, 
 
 Local only:
 - Backend: `uvicorn app.main:app --reload` on port 8000
+- MCP server: `python -m app.mcp_server` on port 8001
 - Frontend: `npm run dev` on port 5173
 - Vite proxy to API optional
 
@@ -136,7 +140,7 @@ Local only:
 | Invalid status HTTP code | Always **409** (not 400) |
 | Route registration | Register `GET /tickets/export` **before** `GET /tickets/{id}` |
 | Status updates | Dedicated endpoint only; general PATCH never mutates status |
-| Export filter | Always `created_by = X-User-Id`; optional list filters narrow within that set |
+| Export filter | Always `created_by` = the logged-in user; optional list filters narrow within that set |
 
 ## 12. Related Documents
 

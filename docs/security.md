@@ -1,6 +1,6 @@
 # Security
 
-Basic security practices suitable for this assessment. **Not over-engineered** — proportional to a local demo app with optional auth.
+Basic security practices suitable for this assessment. **Not over-engineered** — proportional to a local demo app.
 
 ---
 
@@ -34,21 +34,28 @@ Basic security practices suitable for this assessment. **Not over-engineered** �
 
 ---
 
-## 4. Authentication & Authorization (Core)
+## 4. Authentication & Authorization
 
-**Core assessment:** No auth required.
+The first version trusted an `X-User-Id` header, so any client could act as any
+user. That was replaced before the AI assistant was added, because an assistant
+can only respect permissions that the application enforces.
 
-**Interim approach:** `X-User-Id` header for demo user context.
+**Who are you?** (`app/core/security.py`, `app/services/auth_service.py`)
+- `POST /auth/login` checks a bcrypt password hash and returns a signed JWT.
+- The token holds only the user id. The role is read from the database on every
+  request, so a role change takes effect immediately.
+- Signature, expiry, issuer and audience are all checked.
+- Every failed login gives the same message and takes about the same time, so it
+  does not reveal which emails exist.
 
-**Risks accepted for assessment:**
-- Any client can impersonate any user ID
-- Document as known limitation
+**What may you do?** (`app/services/access_policy.py`)
+- All access rules are in this one file, and services apply them. A service cannot
+  be built without the logged-in user, so an endpoint cannot forget the check.
+- Another customer's ticket gives the same 404 as a missing one, so guessing ids
+  reveals nothing.
+- Hiding buttons in the frontend is only a convenience. The server decides.
 
-**Stretch (if implemented):**
-- JWT or session cookies
-- Hash passwords with bcrypt/argon2
-- Protect routes by role
-- Never store plaintext passwords
+See [business-rules.md](./business-rules.md) §1 for the full rules.
 
 ---
 
@@ -59,7 +66,7 @@ Basic security practices suitable for this assessment. **Not over-engineered** �
 allow_origins=["http://localhost:5173"]
 allow_credentials=True
 allow_methods=["GET", "POST", "PATCH", "OPTIONS"]
-allow_headers=["Content-Type", "X-User-Id"]
+allow_headers=["Authorization", "Content-Type"]
 ```
 
 **Do not** use `allow_origins=["*"]` with credentials.
@@ -98,7 +105,7 @@ If deploying beyond localhost:
 
 | Risk | Mitigation |
 |------|------------|
-| Data leak across users | Server filters by `created_by` from `X-User-Id` |
+| Data leak across users | Server filters by the logged-in user's id |
 | CSV injection | Escape fields starting with `=`, `+`, `-`, `@` if exporting user content |
 
 ---
@@ -131,16 +138,32 @@ Before submission:
 
 ---
 
-## 13. Known Limitations (Document in README)
+## 13. AI Assistant
 
-1. No authentication in core — header-based user impersonation
+A language model can be tricked, so nothing important depends on it.
+
+| Risk | Protection |
+|------|------------|
+| Reading other customers' tickets | The MCP server checks the user's own token and uses the same services as the REST API |
+| Changes that nobody asked for | Every change waits for the user's confirmation, which does not go through the model |
+| Orders hidden in tickets or documents | Treated as data. They cannot give more rights or skip the confirmation |
+| Dangerous content in answers | Shown as plain text. Only ticket numbers become links, inside the application |
+| Personal data sent to Gemini | The user's name, email and id are not sent. Ticket text is, so use demo data only |
+
+Details: [ai-assistant.md](./ai-assistant.md) §4.
+
+---
+
+## 14. Known Limitations (Document in README)
+
+1. A login token cannot be revoked before it expires (8 hours by default)
 2. SQLite — not hardened for multi-tenant production
-3. No rate limiting
+3. No rate limiting, including on login attempts and assistant messages
 4. No HTTPS in local dev
 
 ---
 
 ## Related
 
-- [requirements-analysis.md](./requirements-analysis.md) — auth optional
+- [business-rules.md](./business-rules.md) — who may do what
 - `.cursor/rules/05-code-review.md`

@@ -27,7 +27,8 @@
 | id | INTEGER | PK, autoincrement | |
 | name | VARCHAR(255) | NOT NULL | |
 | email | VARCHAR(255) | NOT NULL, UNIQUE | |
-| role | VARCHAR(50) | NOT NULL | e.g. `agent`, `admin` |
+| role | VARCHAR(50) | NOT NULL | `agent`, `admin` or `requester` |
+| password_hash | VARCHAR(255) | NULLABLE | bcrypt; without one, login is not possible |
 
 **Seed:** 3–5 users for assignee dropdown and comment authors.
 
@@ -68,6 +69,51 @@
 
 ---
 
+### `conversations`, `messages`, `assistant_actions`
+
+The memory of the AI assistant. It holds what was said, never a copy of a ticket or a
+document. Deleting a conversation also deletes its messages and actions.
+
+**`conversations`** — one chat of one user
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | INTEGER | PK, autoincrement | |
+| user_id | INTEGER | FK → users.id, NOT NULL, indexed | Every query filters by it |
+| title | VARCHAR(120) | NOT NULL | Start of the first message |
+| summary | TEXT | NOT NULL | Older messages in short form |
+| summarized_until | INTEGER | NOT NULL | Id of the last message in the summary |
+| created_at, updated_at | DATETIME | NOT NULL | UTC |
+
+**`messages`**
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | INTEGER | PK, autoincrement | |
+| conversation_id | INTEGER | FK → conversations.id, NOT NULL, indexed | |
+| role | VARCHAR(20) | NOT NULL | `user` or `assistant` |
+| text | TEXT | NOT NULL | |
+| details | JSON | NOT NULL | Sources, steps and mentioned tickets of an answer |
+| action_id | INTEGER | FK → assistant_actions.id, NULLABLE | The change this message asks about |
+| created_at | DATETIME | NOT NULL | UTC |
+
+**`assistant_actions`** — every proposed change, with the decision and the outcome
+
+| Column | Type | Constraints | Notes |
+|--------|------|-------------|-------|
+| id | INTEGER | PK, autoincrement | |
+| conversation_id | INTEGER | FK → conversations.id, NOT NULL, indexed | |
+| tool | VARCHAR(50) | NOT NULL | MCP tool |
+| arguments | JSON | NOT NULL | Exactly what is sent after the confirmation |
+| ticket_title | VARCHAR(255) | NOT NULL | For the question to the user |
+| similar | JSON | NOT NULL | Existing tickets about the same problem |
+| must_choose | BOOLEAN | NOT NULL | A plain "yes" is not enough |
+| status | VARCHAR(20) | NOT NULL | `pending`, `running`, `done`, `cancelled`, `refused`, `unknown` |
+| ticket_id | INTEGER | NULLABLE | The ticket that was created or changed |
+| created_at, decided_at | DATETIME | | UTC |
+
+---
+
 ## Enumerations
 
 ### TicketStatus
@@ -82,8 +128,8 @@
 ### Priority
 `low` | `medium` | `high`
 
-### UserRole (seed only)
-`agent` | `admin` — not enforced in core schema
+### UserRole
+`agent` | `admin` | `requester` — see [business-rules.md](./business-rules.md) §1
 
 ---
 
@@ -150,12 +196,11 @@ Seed must be idempotent or documented as "reset DB first."
 | Enums (status, priority) | Pydantic + service |
 | State machine | Service only |
 | Assignee exists | Service / FK |
-| Creator exists (`X-User-Id`) | Service |
+| Creator | The logged-in user |
 
 ---
 
 ## Future Extensions (Stretch)
 
 - `ticket_history` audit table for status changes
-- `users.password_hash` for auth
 - UUID primary keys

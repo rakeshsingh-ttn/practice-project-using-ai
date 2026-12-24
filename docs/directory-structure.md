@@ -24,6 +24,15 @@ new-project/
 │   │   │   │   ├── endpoints/    # Route modules (tickets, users, comments)
 │   │   │   │   └── router.py     # v1 router aggregation
 │   │   │   └── deps.py           # FastAPI dependencies (DB, services)
+│   │   ├── assistant/            # AI assistant (see docs/ai-assistant.md)
+│   │   │   ├── workflow.py       # LangGraph: what happens with a message
+│   │   │   ├── answer_check.py   # Compares an answer with what really happened
+│   │   │   ├── actions.py        # Changes: prepare, confirm, carry out
+│   │   │   ├── knowledge.py      # Document search (RAG)
+│   │   │   ├── ticket_tools.py   # MCP client
+│   │   │   ├── memory.py         # What is remembered
+│   │   │   └── llm.py            # Gemini
+│   │   ├── mcp_server/           # Ticket tools, a separate process
 │   │   ├── core/
 │   │   │   ├── config.py         # pydantic-settings
 │   │   │   ├── exceptions.py     # Domain exceptions
@@ -80,7 +89,9 @@ new-project/
 ├── scripts/
 │   ├── bootstrap.sh              # One-time dev setup
 │   ├── seed_db.py                # Seed users/tickets/comments
-│   └── run_dev.sh                # Start backend + frontend
+│   ├── evaluate_retrieval.py     # Measure the document search
+│   ├── evaluate_assistant.py     # Play the 12 scenarios with the real model
+│   └── run_dev.sh                # Start backend, MCP server and frontend
 ├── .gitignore
 ├── .pre-commit-config.yaml
 ├── ProjectNeed.md                # Assessment requirements (provided)
@@ -106,6 +117,8 @@ new-project/
 | Path | Purpose |
 |------|---------|
 | `app/api/` | HTTP layer — routes, deps, no business logic |
+| `app/assistant/` | AI assistant: workflow, document search, memory, language model |
+| `app/mcp_server/` | MCP server with the ticket tools |
 | `app/services/` | Domain logic, state machine, orchestration |
 | `app/repositories/` | SQLAlchemy queries, persistence access |
 | `app/models/` | ORM entity definitions |
@@ -147,7 +160,8 @@ See [documentation-plan.md](./documentation-plan.md) and [README.md](./README.md
 |--------|---------|
 | `bootstrap.sh` | Install UV deps, npm deps, pre-commit |
 | `seed_db.py` | Populate users and sample tickets |
-| `run_dev.sh` | Start uvicorn + vite concurrently |
+| `evaluate_retrieval.py`, `evaluate_assistant.py` | Measure the AI assistant |
+| `run_dev.sh` | Start uvicorn, the MCP server and vite concurrently |
 
 ---
 

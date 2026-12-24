@@ -15,10 +15,24 @@ them together and maps each rule to where it is enforced in code.
 
 | # | Rule | Enforced in |
 |---|------|-------------|
-| BR-01 | The active user is provided via the `X-User-Id` header (auth is out of core scope). | `app/api/deps.py::require_user_id` |
-| BR-02 | `X-User-Id` is **required** for create ticket, add comment, and export; missing/non-integer/unknown → **400** `INVALID_USER_HEADER`. | `app/api/deps.py::require_user_id` |
+| BR-01 | The active user comes from a signed login token (`Authorization: Bearer`). | `app/api/deps.py::get_current_user` |
+| BR-02 | Every endpoint except health and login requires it; missing/invalid/expired → **401** `NOT_AUTHENTICATED`. | `app/api/deps.py` |
 | BR-03 | A ticket's `created_by` is always the active user; it is never taken from the request body. | `app/services/ticket_service.py::create` |
-| BR-04 | "Self-created tickets" for export = tickets where `created_by == X-User-Id`; the server overrides any client-supplied `created_by`. | `TicketRepository.list_for_export` |
+| BR-04 | "Self-created tickets" for export = tickets created by the active user; the server overrides any client-supplied `created_by`. | `TicketService.list_for_export` |
+
+### What each role may do
+
+"Staff" means the roles `agent` and `admin`. An unknown role gets customer access.
+
+| # | Operation | Customer (`requester`) | Staff | Enforced in |
+|---|-----------|------------------------|-------|-------------|
+| BR-05 | View, search, count tickets | Own tickets only; others → **404**, same as missing | All | `access_policy.can_view`, `scope_filters` |
+| BR-06 | Create a ticket | Yes, without an assignee | Yes | `require_can_assign` |
+| BR-07 | Edit title and description | Own tickets | All | `TicketService.update_fields` |
+| BR-08 | Change priority or assignee | No → **403** | Yes | `require_can_edit` |
+| BR-09 | Change status (within §3) | Own tickets, only to `Cancelled` or `Closed`; otherwise **403** | All | `require_can_set_status` |
+| BR-34 | Comment | Own tickets | All | `CommentService.add_comment` |
+| BR-35 | List users | Staff and themselves | All | `UserService.list_users` |
 
 ## 2. Ticket field validation
 

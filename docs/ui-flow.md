@@ -5,13 +5,15 @@
 ```
 ┌──────────────────────────────────────────────────┐
 │  App Shell (Header + Nav)                        │
-│  [Tickets]  [Create Ticket]  [Export My Tickets] │
+│  [Tickets]  [Create Ticket]  [Assistant]         │
+│  [Export My Tickets]                             │
 └──────────────────────────────────────────────────┘
          │
          ├── /tickets          → Ticket List Page
          ├── /tickets/new      → Create Ticket Page
          ├── /tickets/:id      → Ticket Detail Page
-         └── /tickets/:id/edit → Edit Ticket Page (optional; can inline on detail)
+         ├── /tickets/:id/edit → Edit Ticket Page (optional; can inline on detail)
+         └── /assistant/:id?   → AI Assistant Page
 ```
 
 **Default route:** Redirect `/` → `/tickets`
@@ -102,6 +104,26 @@
 
 ---
 
+### 2.5 AI Assistant (`/assistant` and `/assistant/:id`)
+
+**Purpose:** Ask questions, look up tickets and change them by chatting.
+
+**Elements:**
+- List of the user's conversations, and a **New conversation** button
+- Messages as plain text. Ticket numbers link to the ticket
+- Below an answer: the sources that can be opened, and "How I got this answer" with the steps
+- A card for a proposed change: what will be sent, a button that names the change, and
+  "No, don't". For a possible duplicate also "Add to #…"
+- Input: Enter sends, Shift+Enter starts a new line
+
+**States:**
+- Working: the message appears at once, with "Working on it…"
+- Error: an alert, and the text stays in the input
+- A part is not available: a yellow box names it
+- After a decision: the card shows Done, Not done, Not allowed or Result unknown
+
+---
+
 ## 3. User Flows
 
 ### Flow A: Create and Assign Ticket
@@ -141,11 +163,12 @@
 
 ---
 
-## 4. Active User (No Auth)
+## 4. Active User
 
-**Assumption:** Header bar shows "Logged in as: Alice (demo)" using default seeded user.
-
-Config: `VITE_DEFAULT_USER_ID=1` in frontend `.env.example`
+- Every page needs a login. Opening a link while logged out goes to `/login` and then returns to that page.
+- The header bar shows "Logged in as: …" and a Log out button.
+- The token is kept in `sessionStorage`, so each browser tab has its own login.
+- Customers do not see fields and statuses they cannot change. The API enforces this too.
 
 ---
 
