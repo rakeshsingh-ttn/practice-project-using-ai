@@ -1,10 +1,13 @@
 """Shared pytest fixtures."""
 
+import threading
+import time
 from collections.abc import Generator
 from pathlib import Path
 from sqlite3 import Connection as SQLiteConnection
 
 import pytest
+import uvicorn
 from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
@@ -17,6 +20,7 @@ from app.api.deps import get_db
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.main import create_app
+from app.mcp_server.server import create_server
 from app.models.user import User
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -144,6 +148,23 @@ def db_client(api_app: FastAPI, seed_users: list[User]) -> Generator[TestClient]
     """
     with TestClient(api_app, headers=auth_headers(seed_users[0].id)) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def mcp_url(migrated_engine: Engine) -> Generator[str]:
+    """Run the real MCP server on a free port, using the test database."""
+    app = create_server(sessionmaker(bind=migrated_engine)).streamable_http_app(
+        stateless_http=True, json_response=True
+    )
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.005)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{port}/mcp"
+    server.should_exit = True
+    thread.join(timeout=5)
 
 
 def auth_headers(user_id: int) -> dict[str, str]:

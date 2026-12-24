@@ -20,6 +20,10 @@ def configure_logging(level: str = "INFO") -> None:
         )
         root.addHandler(handler)
 
+    # One line per request to Gemini and to the MCP server would hide our own.
+    for http_client in ("httpx", "httpx2"):
+        logging.getLogger(http_client).setLevel(max(log_level, logging.WARNING))
+
     # Alembic fileConfig may leave existing loggers disabled; re-enable ours.
     app_logger = logging.getLogger("app")
     app_logger.disabled = False

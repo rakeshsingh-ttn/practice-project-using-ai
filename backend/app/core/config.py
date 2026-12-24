@@ -44,6 +44,11 @@ class Settings(BaseSettings):
         gt=0,
         alias="JWT_EXPIRE_MINUTES",
     )
+    # The MCP server listens on this address and the assistant connects to it.
+    mcp_server_url: str = Field(
+        default="http://127.0.0.1:8001/mcp",
+        alias="MCP_SERVER_URL",
+    )
     # Without a key the application works, but the assistant cannot answer.
     gemini_api_key: SecretStr = Field(default=SecretStr(""), alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
