@@ -10,6 +10,7 @@ from app.models.user import User
 from app.repositories.ticket_repository import TicketRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.ticket import Priority, TicketCreate, TicketStatus
+from app.services.access_policy import Actor, Role
 from app.services.ticket_service import ALLOWED_TRANSITIONS, TicketService
 
 ALL_STATUSES = [status.value for status in TicketStatus]
@@ -27,11 +28,13 @@ INVALID_TRANSITIONS = [
 ]
 
 
-def _service(db_session: Session) -> TicketService:
+# The status rules are tested as staff; who may use them is in test_access_control.
+def _service(db_session: Session, user_id: int = 1) -> TicketService:
     return TicketService(
         TicketRepository(db_session),
         UserRepository(db_session),
         db_session,
+        Actor(user_id=user_id, role=Role.AGENT),
     )
 
 
@@ -44,14 +47,13 @@ def _create_ticket_in_status(
     db_session.add(user)
     db_session.commit()
 
-    service = _service(db_session)
+    service = _service(db_session, user.id)
     ticket = service.create(
         TicketCreate(
             title=f"Ticket for {status}",
             description="Transition fixture",
             priority=Priority.MEDIUM,
         ),
-        created_by=user.id,
     )
     path = {
         TicketStatus.OPEN.value: [],

@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
-from app.api.deps import RequireUserId, TicketSvc
+from app.api.deps import TicketSvc
 from app.schemas.ticket import (
     Priority,
     TicketCreate,
@@ -31,7 +31,6 @@ EXPORT_MAX_LIMIT = 10000
 @router.get("/export")
 def export_tickets(
     service: TicketSvc,
-    created_by: RequireUserId,
     q: str | None = None,
     status: TicketStatus | None = None,
     priority: Priority | None = None,
@@ -40,7 +39,7 @@ def export_tickets(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=EXPORT_DEFAULT_LIMIT, ge=1, le=EXPORT_MAX_LIMIT),
 ) -> Response:
-    """Export the caller's own tickets (created_by = X-User-Id) as CSV."""
+    """Export the logged-in user's own tickets as CSV."""
     filters = TicketFilters(
         q=q,
         status=status,
@@ -48,7 +47,7 @@ def export_tickets(
         assigned_to=assigned_to,
         created_after=created_after,
     )
-    tickets = service.list_for_export(created_by, filters, skip=skip, limit=limit)
+    tickets = service.list_for_export(filters, skip=skip, limit=limit)
     csv_body = build_tickets_csv(tickets)
     return Response(
         content=csv_body,
@@ -108,13 +107,9 @@ def list_tickets(
 
 
 @router.post("", response_model=TicketRead, status_code=201)
-def create_ticket(
-    body: TicketCreate,
-    service: TicketSvc,
-    created_by: RequireUserId,
-) -> TicketRead:
-    """Create a ticket; status is always Open; created_by from X-User-Id."""
-    ticket = service.create(body, created_by=created_by)
+def create_ticket(body: TicketCreate, service: TicketSvc) -> TicketRead:
+    """Create an Open ticket owned by the logged-in user."""
+    ticket = service.create(body)
     return TicketRead.model_validate(ticket)
 
 

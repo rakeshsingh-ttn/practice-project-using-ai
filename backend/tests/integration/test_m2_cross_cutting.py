@@ -17,8 +17,8 @@ from app.api.deps import get_db
 from app.core.exceptions import (
     BusinessValidationError,
     InvalidStatusTransitionError,
-    InvalidUserHeaderError,
     TicketNotFoundError,
+    UnauthorizedError,
 )
 from app.main import create_app
 
@@ -45,9 +45,9 @@ def _register_m2_demo_routes(application: FastAPI) -> None:
             to_status="Closed",
         )
 
-    @application.get("/__m2__/invalid-user-header")
-    def raise_invalid_user_header() -> None:
-        raise InvalidUserHeaderError()
+    @application.get("/__m2__/not-authenticated")
+    def raise_not_authenticated() -> None:
+        raise UnauthorizedError()
 
     @application.get("/__m2__/business-validation")
     def raise_business_validation() -> None:
@@ -101,12 +101,13 @@ def test_invalid_status_transition_maps_to_409(client: TestClient) -> None:
     assert body.get("field") == "status"
 
 
-def test_invalid_user_header_maps_to_400(client: TestClient) -> None:
-    """InvalidUserHeaderError → 400 + INVALID_USER_HEADER."""
-    response = client.get("/__m2__/invalid-user-header")
-    assert response.status_code == 400
+def test_not_authenticated_maps_to_401(client: TestClient) -> None:
+    """UnauthorizedError → 401 + NOT_AUTHENTICATED with a Bearer challenge."""
+    response = client.get("/__m2__/not-authenticated")
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
     body = response.json()
-    assert body["code"] == "INVALID_USER_HEADER"
+    assert body["code"] == "NOT_AUTHENTICATED"
     assert "detail" in body
 
 
@@ -158,14 +159,14 @@ def test_get_db_dependency_provides_session(client: TestClient) -> None:
     assert body["result"] == 1
 
 
-def test_cors_allows_localhost_and_x_user_id(client: TestClient) -> None:
-    """CORS preflight allows Vite origin and X-User-Id header."""
+def test_cors_allows_localhost_and_authorization(client: TestClient) -> None:
+    """CORS preflight allows Vite origin and the Authorization header."""
     response = client.options(
         "/health",
         headers={
             "Origin": "http://localhost:5173",
             "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "x-user-id,content-type",
+            "Access-Control-Request-Headers": "authorization,content-type",
         },
     )
     assert response.status_code in {200, 204}
@@ -173,7 +174,7 @@ def test_cors_allows_localhost_and_x_user_id(client: TestClient) -> None:
         response.headers.get("access-control-allow-origin") == "http://localhost:5173"
     )
     allow_headers = response.headers.get("access-control-allow-headers", "").lower()
-    assert "x-user-id" in allow_headers
+    assert "authorization" in allow_headers
     assert "content-type" in allow_headers
 
 

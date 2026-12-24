@@ -106,26 +106,26 @@ def test_export_applies_filters_within_own_tickets(
     assert {row["title"] for row in rows} == {"High one"}
 
 
-def test_export_without_user_header_returns_400(
-    db_client: TestClient,
+def test_export_without_login_returns_401(
+    anonymous_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """Export without X-User-Id returns 400 INVALID_USER_HEADER."""
+    """Export without a token returns 401."""
     assert seed_users
-    response = db_client.get("/api/v1/tickets/export")
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_USER_HEADER"
+    response = anonymous_client.get("/api/v1/tickets/export")
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"
 
 
-def test_export_unknown_user_returns_400(
+def test_export_for_deleted_user_returns_401(
     db_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """Export with an unknown X-User-Id returns 400."""
+    """A valid token for a user that no longer exists returns 401."""
     assert seed_users
     response = db_client.get(
         "/api/v1/tickets/export",
         headers=auth_headers(999),
     )
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_USER_HEADER"
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"

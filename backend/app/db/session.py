@@ -36,11 +36,18 @@ engine = create_engine(
 )
 
 
+def _lower(value: object) -> str | None:
+    return None if value is None else str(value).lower()
+
+
 @event.listens_for(Engine, "connect")
-def _set_sqlite_pragma(dbapi_connection: object, _connection_record: object) -> None:
-    """Enable SQLite foreign key enforcement on every connection."""
+def _set_up_sqlite(dbapi_connection: object, _connection_record: object) -> None:
+    """Enable foreign keys and proper lower case on every SQLite connection."""
     if not isinstance(dbapi_connection, SQLiteConnection):
         return
+    # SQLite's own lower() knows only A to Z, so a search for "überweisung" would not
+    # find "Überweisung".
+    dbapi_connection.create_function("lower", 1, _lower, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()

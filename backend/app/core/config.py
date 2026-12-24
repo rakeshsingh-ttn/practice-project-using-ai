@@ -1,10 +1,13 @@
 """Application settings loaded from environment variables."""
 
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Lets the app run straight after cloning. Refused when APP_ENV=production.
+DEV_JWT_SECRET = "local-development-only-secret-do-not-deploy"
 
 
 class Settings(BaseSettings):
@@ -28,6 +31,16 @@ class Settings(BaseSettings):
         alias="CORS_ORIGINS",
     )
     api_v1_prefix: str = Field(default="/api/v1", alias="API_V1_PREFIX")
+    jwt_secret: SecretStr = Field(
+        default=SecretStr(DEV_JWT_SECRET),
+        alias="JWT_SECRET",
+        min_length=32,
+    )
+    jwt_expire_minutes: int = Field(
+        default=480,
+        gt=0,
+        alias="JWT_EXPIRE_MINUTES",
+    )
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -46,6 +59,17 @@ class Settings(BaseSettings):
             msg = f"APP_ENV must be one of {sorted(allowed)}"
             raise ValueError(msg)
         return value
+
+    @model_validator(mode="after")
+    def require_real_secret_in_production(self) -> Self:
+        """Stop production from running with the public development secret."""
+        if (
+            self.app_env == "production"
+            and self.jwt_secret.get_secret_value() == DEV_JWT_SECRET
+        ):
+            msg = "JWT_SECRET must be set when APP_ENV=production"
+            raise ValueError(msg)
+        return self
 
 
 @lru_cache

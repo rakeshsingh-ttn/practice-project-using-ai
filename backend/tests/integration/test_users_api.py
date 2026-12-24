@@ -5,11 +5,10 @@ from fastapi.testclient import TestClient
 from app.models.user import User
 
 
-def test_list_users_returns_empty_when_none(db_client: TestClient) -> None:
-    """GET /api/v1/users returns an empty list when no users exist."""
-    response = db_client.get("/api/v1/users")
-    assert response.status_code == 200
-    assert response.json() == []
+def test_list_users_without_login_returns_401(anonymous_client: TestClient) -> None:
+    """GET /api/v1/users is not public: it contains names and emails."""
+    response = anonymous_client.get("/api/v1/users")
+    assert response.status_code == 401
 
 
 def test_list_users_returns_seeded_shape(

@@ -2,26 +2,29 @@
 
 from __future__ import annotations
 
-from app.core.exceptions import InvalidUserHeaderError
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.services.access_policy import STAFF_ROLES, Actor
 
 
 class UserService:
-    """Thin orchestration for user read operations."""
+    """User read operations for one authenticated user (the actor)."""
 
-    def __init__(self, user_repository: UserRepository) -> None:
+    def __init__(self, user_repository: UserRepository, actor: Actor) -> None:
         self._users = user_repository
+        self._actor = actor
 
     def list_users(self) -> list[User]:
-        """Return all users for assignee dropdown and header checks."""
-        return self._users.list_all()
+        """Return users the actor may see.
 
-    def require_user(self, user_id: int) -> User:
-        """Return the user or raise when the id is unknown."""
-        user = self._users.get_by_id(user_id)
-        if user is None:
-            raise InvalidUserHeaderError(
-                detail=f"Unknown user id: {user_id}",
-            )
-        return user
+        Staff see everyone. Requesters see staff (to show who is assigned) and
+        themselves, but never other requesters.
+        """
+        users = self._users.list_all()
+        if self._actor.is_staff:
+            return users
+        return [
+            user
+            for user in users
+            if user.role in STAFF_ROLES or user.id == self._actor.user_id
+        ]

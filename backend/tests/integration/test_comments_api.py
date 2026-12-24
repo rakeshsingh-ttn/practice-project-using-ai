@@ -24,7 +24,7 @@ def test_create_comment_returns_201(
     db_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """POST /tickets/{id}/comments creates with created_by from header."""
+    """POST /tickets/{id}/comments records the logged-in user as author."""
     alice, bob = seed_users[0], seed_users[1]
     ticket = _create_ticket(db_client, alice.id)
 
@@ -57,11 +57,11 @@ def test_create_comment_missing_ticket_returns_404(
     assert response.json()["code"] == "TICKET_NOT_FOUND"
 
 
-def test_create_comment_bad_user_returns_400(
+def test_create_comment_for_deleted_user_returns_401(
     db_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """POST comments with unknown X-User-Id returns 400."""
+    """A valid token for a user that no longer exists returns 401."""
     alice = seed_users[0]
     ticket = _create_ticket(db_client, alice.id)
 
@@ -70,24 +70,25 @@ def test_create_comment_bad_user_returns_400(
         json={"message": "Bad author"},
         headers=auth_headers(999),
     )
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_USER_HEADER"
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"
 
 
-def test_create_comment_missing_header_returns_400(
+def test_create_comment_without_login_returns_401(
     db_client: TestClient,
+    anonymous_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """POST comments without X-User-Id returns 400."""
+    """POST comments without a token returns 401."""
     alice = seed_users[0]
     ticket = _create_ticket(db_client, alice.id)
 
-    response = db_client.post(
+    response = anonymous_client.post(
         f"/api/v1/tickets/{ticket['id']}/comments",
-        json={"message": "No header"},
+        json={"message": "Not logged in"},
     )
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_USER_HEADER"
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"
 
 
 def test_create_comment_empty_message_returns_422(

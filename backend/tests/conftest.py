@@ -7,6 +7,7 @@ from sqlite3 import Connection as SQLiteConnection
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_db
 from app.core.config import get_settings
+from app.core.security import create_access_token
 from app.main import create_app
 from app.models.user import User
 
@@ -71,7 +73,7 @@ def db_session(migrated_engine: Engine) -> Generator[Session]:
 
 @pytest.fixture
 def seed_users(db_session: Session) -> list[User]:
-    """Insert two demo users for assignee/header tests."""
+    """Insert two support agents."""
     users = [
         User(name="Alice Agent", email="alice@example.com", role="agent"),
         User(name="Bob Agent", email="bob@example.com", role="agent"),
@@ -91,8 +93,23 @@ def client() -> Generator[TestClient]:
 
 
 @pytest.fixture
-def db_client(migrated_engine: Engine) -> Generator[TestClient]:
-    """Provide a FastAPI test client with get_db bound to the test database."""
+def seed_customers(db_session: Session, seed_users: list[User]) -> list[User]:
+    """Insert two customers (requesters) next to the support agents."""
+    assert seed_users
+    customers = [
+        User(name="Dave Customer", email="dave@example.com", role="requester"),
+        User(name="Erin Customer", email="erin@example.com", role="requester"),
+    ]
+    db_session.add_all(customers)
+    db_session.commit()
+    for customer in customers:
+        db_session.refresh(customer)
+    return customers
+
+
+@pytest.fixture
+def api_app(migrated_engine: Engine) -> Generator[FastAPI]:
+    """Provide the application with get_db bound to the test database."""
     SessionLocal = sessionmaker(
         bind=migrated_engine,
         autoflush=False,
@@ -108,11 +125,27 @@ def db_client(migrated_engine: Engine) -> Generator[TestClient]:
 
     application = create_app()
     application.dependency_overrides[get_db] = override_get_db
-    with TestClient(application) as test_client:
-        yield test_client
+    yield application
     application.dependency_overrides.clear()
 
 
+@pytest.fixture
+def anonymous_client(api_app: FastAPI) -> Generator[TestClient]:
+    """Provide a client that is not logged in."""
+    with TestClient(api_app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def db_client(api_app: FastAPI, seed_users: list[User]) -> Generator[TestClient]:
+    """Provide a client logged in as Alice, a support agent.
+
+    Pass headers=auth_headers(user_id) on a request to act as someone else.
+    """
+    with TestClient(api_app, headers=auth_headers(seed_users[0].id)) as test_client:
+        yield test_client
+
+
 def auth_headers(user_id: int) -> dict[str, str]:
-    """Build the X-User-Id header used by create/comment/export routes."""
-    return {"X-User-Id": str(user_id)}
+    """Build the Authorization header for a logged-in user."""
+    return {"Authorization": f"Bearer {create_access_token(user_id)}"}

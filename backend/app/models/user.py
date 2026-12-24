@@ -23,6 +23,8 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+    # Null means the account cannot log in.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     tickets_created: Mapped[list[Ticket]] = relationship(
         "Ticket",

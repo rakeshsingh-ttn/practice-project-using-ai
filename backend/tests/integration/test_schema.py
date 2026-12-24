@@ -151,6 +151,27 @@ def test_comment_cascade_and_relationships(db_session: Session) -> None:
     assert remaining == []
 
 
+def test_login_migration_can_be_undone_when_there_are_tickets(
+    migrated_engine: Engine, db_session: Session
+) -> None:
+    """Going back to the version before the assistant keeps users and tickets."""
+    user = User(name="Dave", email="dave@example.com", role="requester")
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(
+        Ticket(title="Kept", description="x", priority="low", created_by=user.id)
+    )
+    db_session.commit()
+
+    command.downgrade(Config(str(BACKEND_ROOT / "alembic.ini")), "f4566dfd7331")
+
+    columns = {
+        column["name"] for column in inspect(migrated_engine).get_columns("users")
+    }
+    assert "password_hash" not in columns
+    assert db_session.scalar(select(Ticket.title)) == "Kept"
+
+
 def test_alembic_downgrade_removes_tables(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

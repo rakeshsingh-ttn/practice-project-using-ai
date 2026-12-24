@@ -35,7 +35,7 @@ def test_create_ticket_returns_201_open_status(
     db_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """POST /tickets creates with status Open and requires X-User-Id."""
+    """POST /tickets creates an Open ticket owned by the logged-in user."""
     alice, bob = seed_users[0], seed_users[1]
     payload = _create_ticket(db_client, alice.id, assigned_to=bob.id)
 
@@ -45,29 +45,29 @@ def test_create_ticket_returns_201_open_status(
     assert payload["assigned_to"] == bob.id
 
 
-def test_create_ticket_missing_header_returns_400(
-    db_client: TestClient,
+def test_create_ticket_without_login_returns_401(
+    anonymous_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """POST /tickets without X-User-Id returns 400 INVALID_USER_HEADER."""
+    """POST /tickets without a token returns 401."""
     assert seed_users
-    response = db_client.post(
+    response = anonymous_client.post(
         "/api/v1/tickets",
         json={
-            "title": "No header",
+            "title": "Not logged in",
             "description": "Should fail",
             "priority": "low",
         },
     )
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_USER_HEADER"
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"
 
 
-def test_create_ticket_unknown_user_returns_400(
+def test_create_ticket_for_deleted_user_returns_401(
     db_client: TestClient,
     seed_users: list[User],
 ) -> None:
-    """POST /tickets with unknown X-User-Id returns 400."""
+    """A valid token for a user that no longer exists returns 401."""
     assert seed_users
     response = db_client.post(
         "/api/v1/tickets",
@@ -78,8 +78,8 @@ def test_create_ticket_unknown_user_returns_400(
         },
         headers=auth_headers(999),
     )
-    assert response.status_code == 400
-    assert response.json()["code"] == "INVALID_USER_HEADER"
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"
 
 
 def test_get_ticket_not_found_returns_404(db_client: TestClient) -> None:

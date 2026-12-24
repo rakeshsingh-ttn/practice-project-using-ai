@@ -80,19 +80,27 @@ class BadRequestError(AppError):
     default_code = "BAD_REQUEST"
 
 
-class InvalidUserHeaderError(BadRequestError):
-    """Missing, non-integer, or unknown X-User-Id when required."""
+class UnauthorizedError(AppError):
+    """The caller is not logged in, or their token is not valid."""
 
-    default_code = "INVALID_USER_HEADER"
+    status_code = 401
+    default_code = "NOT_AUTHENTICATED"
 
     def __init__(
         self,
-        detail: str = "Missing or invalid X-User-Id header",
+        detail: str = "Please log in to continue",
         *,
         code: str | None = None,
         field: str | None = None,
     ) -> None:
         super().__init__(detail, code=code, field=field)
+
+
+class ForbiddenError(AppError):
+    """The caller is logged in but their role does not allow this action."""
+
+    status_code = 403
+    default_code = "FORBIDDEN"
 
 
 class BusinessValidationError(AppError):

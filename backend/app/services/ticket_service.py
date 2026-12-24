@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import (
     BusinessValidationError,
     InvalidStatusTransitionError,
-    InvalidUserHeaderError,
     TicketNotFoundError,
 )
 from app.models.ticket import Ticket
@@ -24,8 +23,21 @@ from app.schemas.ticket import (
     TicketStatus,
     TicketUpdate,
 )
+from app.services.access_policy import (
+    Actor,
+    can_set_status,
+    can_view,
+    require_can_assign,
+    require_can_edit,
+    require_can_set_status,
+    scope_filters,
+)
+from app.utils.text import keywords
 
 logger = logging.getLogger(__name__)
+
+# With several hundred words, the query would be too complex for the database.
+MAX_SEARCH_WORDS = 50
 
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     TicketStatus.OPEN.value: {
@@ -41,23 +53,32 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     TicketStatus.CANCELLED.value: set(),
 }
 
+# Tickets that somebody still has to work on.
+ACTIVE_STATUSES = (TicketStatus.OPEN.value, TicketStatus.IN_PROGRESS.value)
+
 
 class TicketService:
-    """Ticket use cases; owns transactions and status transition rules."""
+    """Ticket use cases for one authenticated user (the actor).
+
+    Owns transactions and status transition rules. The actor is fixed when the
+    service is built, so no method can be called without an access check.
+    """
 
     def __init__(
         self,
         ticket_repository: TicketRepository,
         user_repository: UserRepository,
         session: Session,
+        actor: Actor,
     ) -> None:
         self._tickets = ticket_repository
         self._users = user_repository
         self._session = session
+        self._actor = actor
 
-    def create(self, data: TicketCreate, created_by: int) -> Ticket:
-        """Create a ticket with status Open and commit on success."""
-        self._require_creator(created_by)
+    def create(self, data: TicketCreate) -> Ticket:
+        """Create an Open ticket owned by the actor and commit on success."""
+        require_can_assign(self._actor, data.assigned_to)
         self._validate_assignee(data.assigned_to)
         try:
             ticket = self._tickets.create(
@@ -67,7 +88,7 @@ class TicketService:
                     "priority": data.priority.value,
                     "status": TicketStatus.OPEN.value,
                     "assigned_to": data.assigned_to,
-                    "created_by": created_by,
+                    "created_by": self._actor.user_id,
                 }
             )
             self._session.commit()
@@ -75,7 +96,7 @@ class TicketService:
             logger.info(
                 "ticket_created ticket_id=%s created_by=%s",
                 ticket.id,
-                created_by,
+                self._actor.user_id,
             )
             return ticket
         except Exception:
@@ -89,41 +110,81 @@ class TicketService:
         skip: int = 0,
         limit: int = 50,
     ) -> tuple[list[Ticket], int]:
-        """List tickets with optional filters and pagination."""
-        return self._tickets.list(filters, skip=skip, limit=limit)
+        """List tickets the actor may see, with optional filters."""
+        scoped = scope_filters(self._actor, filters)
+        return self._tickets.list(scoped, skip=skip, limit=limit)
+
+    def search(
+        self,
+        text: str,
+        *,
+        active_only: bool = False,
+        own_only: bool = False,
+        limit: int = 10,
+    ) -> builtins.list[Ticket]:
+        """Find visible tickets by any word of the text, best match first.
+
+        list() needs the exact phrase, which suits a search box. This suits free
+        text such as "problem with my refund". Empty text returns recent tickets.
+        """
+        # "refunds" should also find "refund".
+        words = [
+            word[:-1] if len(word) > 3 and word.endswith("s") else word
+            for word in keywords(text)[:MAX_SEARCH_WORDS]
+        ]
+        visible = scope_filters(self._actor, None).created_by
+        return self._tickets.search(
+            words,
+            created_by=self._actor.user_id if own_only else visible,
+            statuses=ACTIVE_STATUSES if active_only else None,
+            limit=limit,
+        )
+
+    def allowed_statuses(self, ticket: Ticket) -> builtins.list[str]:
+        """Return the statuses the actor could move this ticket to right now."""
+        return [
+            status.value
+            for status in TicketStatus
+            if status.value in ALLOWED_TRANSITIONS.get(ticket.status, set())
+            and can_set_status(self._actor, status.value)
+        ]
 
     def get(self, ticket_id: int) -> Ticket:
-        """Return a ticket with comments or raise TicketNotFoundError."""
+        """Return a visible ticket with comments or raise TicketNotFoundError.
+
+        A ticket the actor may not see gives the same error as a missing one, so
+        guessing ids does not reveal which tickets exist.
+        """
         ticket = self._tickets.get_by_id(ticket_id)
-        if ticket is None:
+        if ticket is None or not can_view(self._actor, ticket):
             raise TicketNotFoundError(ticket_id=ticket_id)
         return ticket
 
     def list_for_export(
         self,
-        created_by: int,
         filters: TicketFilters | None = None,
         *,
         skip: int = 0,
         limit: int = 50,
     ) -> builtins.list[Ticket]:
-        """Return the caller's own tickets for CSV export (created_by enforced)."""
+        """Return the actor's own tickets for CSV export."""
         return self._tickets.list_for_export(
-            created_by,
+            self._actor.user_id,
             filters,
             skip=skip,
             limit=limit,
         )
 
     def stats(self, filters: TicketFilters | None = None) -> TicketStats:
-        """Return dashboard aggregations for the optional date/filter window."""
-        raw = self._tickets.aggregate_stats(filters)
+        """Return dashboard aggregations over the tickets the actor may see."""
+        raw = self._tickets.aggregate_stats(scope_filters(self._actor, filters))
         return TicketStats.model_validate(raw)
 
     def update_fields(self, ticket_id: int, data: TicketUpdate) -> Ticket:
         """Update non-status fields and commit on success."""
         ticket = self.get(ticket_id)
         updates = data.model_dump(exclude_unset=True)
+        require_can_edit(self._actor, set(updates))
         if "assigned_to" in updates:
             self._validate_assignee(updates["assigned_to"])
         if "priority" in updates and isinstance(updates["priority"], Priority):
@@ -147,6 +208,7 @@ class TicketService:
         target = (
             new_status.value if isinstance(new_status, TicketStatus) else new_status
         )
+        require_can_set_status(self._actor, target)
         current = ticket.status
         allowed = ALLOWED_TRANSITIONS.get(current, set())
         if target not in allowed:
@@ -174,10 +236,6 @@ class TicketService:
         except Exception:
             self._session.rollback()
             raise
-
-    def _require_creator(self, user_id: int) -> None:
-        if self._users.get_by_id(user_id) is None:
-            raise InvalidUserHeaderError(detail=f"Unknown user id: {user_id}")
 
     def _validate_assignee(self, assigned_to: int | None) -> None:
         if assigned_to is None:

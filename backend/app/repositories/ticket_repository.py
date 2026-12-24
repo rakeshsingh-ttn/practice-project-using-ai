@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, case, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.ticket import Ticket
 from app.schemas.ticket import TicketFilters
+
+# Longer numbers do not fit into the database, so no ticket can have them.
+MAX_ID_DIGITS = 18
 
 
 class TicketRepository:
@@ -21,6 +24,8 @@ class TicketRepository:
 
     def get_by_id(self, ticket_id: int) -> Ticket | None:
         """Return a ticket with comments loaded, or None if missing."""
+        if abs(ticket_id) >= 10**MAX_ID_DIGITS:
+            return None
         statement = (
             select(Ticket)
             .where(Ticket.id == ticket_id)
@@ -44,6 +49,39 @@ class TicketRepository:
             ).all()
         )
         return items, int(total or 0)
+
+    def search(
+        self,
+        words: Sequence[str],
+        *,
+        created_by: int | None,
+        statuses: Sequence[str] | None,
+        limit: int,
+    ) -> builtins.list[Ticket]:
+        """Return tickets that contain any of the words, best match first.
+
+        A number also matches the ticket with that id. Without words, the most
+        recently updated tickets are returned.
+        """
+        score: ColumnElement[int] = literal(0)
+        for word in words:
+            # autoescape treats % and _ in the word as normal characters.
+            in_title = Ticket.title.icontains(word, autoescape=True)
+            in_description = Ticket.description.icontains(word, autoescape=True)
+            score = score + case((in_title, 2), (in_description, 1), else_=0)
+            if word.isdecimal() and len(word) <= MAX_ID_DIGITS:
+                score = score + case((Ticket.id == int(word), 10), else_=0)
+        statement = select(Ticket)
+        if words:
+            statement = statement.where(score > 0)
+        if created_by is not None:
+            statement = statement.where(Ticket.created_by == created_by)
+        if statuses is not None:
+            statement = statement.where(Ticket.status.in_(statuses))
+        statement = statement.order_by(
+            score.desc(), Ticket.updated_at.desc(), Ticket.id.desc()
+        ).limit(limit)
+        return builtins.list(self._session.scalars(statement).all())
 
     def create(self, ticket_fields: Mapping[str, Any]) -> Ticket:
         """Insert a ticket row and flush so the primary key is available."""

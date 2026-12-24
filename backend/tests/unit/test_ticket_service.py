@@ -5,21 +5,22 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
     BusinessValidationError,
-    InvalidUserHeaderError,
     TicketNotFoundError,
 )
 from app.models.user import User
 from app.repositories.ticket_repository import TicketRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.ticket import Priority, TicketCreate, TicketStatus, TicketUpdate
+from app.services.access_policy import Actor
 from app.services.ticket_service import TicketService
 
 
-def _service(db_session: Session) -> TicketService:
+def _service(db_session: Session, user: User) -> TicketService:
     return TicketService(
         TicketRepository(db_session),
         UserRepository(db_session),
         db_session,
+        Actor.from_user(user),
     )
 
 
@@ -34,7 +35,7 @@ def _seed_users(db_session: Session) -> tuple[User, User]:
 def test_create_always_sets_open_status(db_session: Session) -> None:
     """create forces status Open and persists via commit."""
     alice, bob = _seed_users(db_session)
-    service = _service(db_session)
+    service = _service(db_session, alice)
 
     ticket = service.create(
         TicketCreate(
@@ -43,7 +44,6 @@ def test_create_always_sets_open_status(db_session: Session) -> None:
             priority=Priority.HIGH,
             assigned_to=bob.id,
         ),
-        created_by=alice.id,
     )
 
     assert ticket.id is not None
@@ -54,25 +54,10 @@ def test_create_always_sets_open_status(db_session: Session) -> None:
     assert ticket.assigned_to == bob.id
 
 
-def test_create_rejects_unknown_creator(db_session: Session) -> None:
-    """create raises InvalidUserHeaderError when created_by is unknown."""
-    service = _service(db_session)
-    with pytest.raises(InvalidUserHeaderError) as exc_info:
-        service.create(
-            TicketCreate(
-                title="Orphan",
-                description="No creator",
-                priority=Priority.LOW,
-            ),
-            created_by=999,
-        )
-    assert exc_info.value.code == "INVALID_USER_HEADER"
-
-
 def test_create_rejects_unknown_assignee(db_session: Session) -> None:
     """create raises BusinessValidationError when assignee is unknown."""
     alice, _bob = _seed_users(db_session)
-    service = _service(db_session)
+    service = _service(db_session, alice)
     with pytest.raises(BusinessValidationError) as exc_info:
         service.create(
             TicketCreate(
@@ -81,7 +66,6 @@ def test_create_rejects_unknown_assignee(db_session: Session) -> None:
                 priority=Priority.MEDIUM,
                 assigned_to=999,
             ),
-            created_by=alice.id,
         )
     assert exc_info.value.code == "ASSIGNEE_NOT_FOUND"
     assert exc_info.value.field == "assigned_to"
@@ -89,7 +73,8 @@ def test_create_rejects_unknown_assignee(db_session: Session) -> None:
 
 def test_get_raises_when_missing(db_session: Session) -> None:
     """get raises TicketNotFoundError for unknown ids."""
-    service = _service(db_session)
+    alice, _bob = _seed_users(db_session)
+    service = _service(db_session, alice)
     with pytest.raises(TicketNotFoundError) as exc_info:
         service.get(42)
     assert exc_info.value.code == "TICKET_NOT_FOUND"
@@ -99,14 +84,13 @@ def test_get_raises_when_missing(db_session: Session) -> None:
 def test_update_fields_does_not_change_status(db_session: Session) -> None:
     """update_fields changes title/priority/assignee without touching status."""
     alice, bob = _seed_users(db_session)
-    service = _service(db_session)
+    service = _service(db_session, alice)
     ticket = service.create(
         TicketCreate(
             title="Original",
             description="Original description",
             priority=Priority.LOW,
         ),
-        created_by=alice.id,
     )
     ticket = service.transition_status(ticket.id, TicketStatus.IN_PROGRESS)
 
@@ -128,14 +112,13 @@ def test_update_fields_does_not_change_status(db_session: Session) -> None:
 def test_update_fields_rejects_unknown_assignee(db_session: Session) -> None:
     """update_fields validates assignee existence."""
     alice, _bob = _seed_users(db_session)
-    service = _service(db_session)
+    service = _service(db_session, alice)
     ticket = service.create(
         TicketCreate(
             title="Assignable",
             description="Needs valid assignee",
             priority=Priority.MEDIUM,
         ),
-        created_by=alice.id,
     )
 
     with pytest.raises(BusinessValidationError) as exc_info:

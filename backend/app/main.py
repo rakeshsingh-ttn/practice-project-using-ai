@@ -39,7 +39,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Content-Type", "X-User-Id"],
+        allow_headers=["Authorization", "Content-Type"],
     )
     register_exception_handlers(application)
     # Unversioned liveness probe (see docs/api-contract.md)

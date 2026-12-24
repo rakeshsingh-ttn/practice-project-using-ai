@@ -10,6 +10,6 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("", response_model=list[UserRead])
 def list_users(service: UserSvc) -> list[UserRead]:
-    """List seeded users for assignee dropdown."""
+    """List the users the caller may see (names for assignees and comments)."""
     users = service.list_users()
     return [UserRead.model_validate(user) for user in users]
